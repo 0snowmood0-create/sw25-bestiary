@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SW2.5 魔物圖鑑與戰鬥追蹤工具</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#0b0e14',
+            slatepanel: '#131823',
+            cardbg: '#19202e',
+            crimson: {
+              600: '#dc2626',
+              900: '#450a0a',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b0e14;
+      color: #e2e8f0;
+      background-image: radial-gradient(circle at top right, rgba(217, 119, 6, 0.08), transparent 40%),
+                        radial-gradient(circle at bottom left, rgba(14, 165, 233, 0.06), transparent 40%);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f141d; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .tab-active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.08));
+      border-color: #f59e0b !important;
+      color: #fbbf24 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-obsidian/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <!-- Brand + Nav -->
+      <div class="flex items-center justify-between md:justify-start gap-4">
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-500 to-red-700 flex items-center justify-center shadow-lg shadow-amber-900/30 border border-amber-400/40">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base font-bold tracking-wide text-slate-100 leading-tight">SW2.5 魔物圖鑑與戰鬥追蹤</h1>
+            <p class="text-[11px] text-amber-400/80">GAS Web App API 自動匯入版</p>
+          </div>
+        </div>
+
+        <nav class="flex items-center gap-1.5">
+          <button id="tab-btn-bestiary" onclick="switchTab('bestiary')" class="tab-active px-3 py-1.5 rounded-lg border border-slate-700 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+            <span>魔物圖鑑</span>
+          </button>
+          <button id="tab-btn-combat" onclick="switchTab('combat')" class="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+            <span>戰鬥追蹤</span>
+            <span id="combat-badge" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Right Controls: View Mode -->
+      <div class="flex items-center gap-2 self-end md:self-auto">
+        <button id="btn-view-mode" onclick="toggleViewMode()" class="px-3 py-1.5 rounded-lg border text-xs font-medium transition flex items-center gap-1.5 bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25">
+          <span id="view-mode-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="view-mode-label">GM 視角</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible GAS API Bar (Hidden by default) -->
+    <div id="api-settings-bar" class="hidden border-t border-slate-800/80 bg-slatepanel/95 px-4 sm:px-6 lg:px-8 py-2.5">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
+        <span class="text-slate-400 font-medium shrink-0">GAS API 網址：</span>
+        <input id="gas-api-url" type="url" value="https://script.google.com/macros/s/AKfycbydWMSbDE08FITn0TThL-bQTGgBLEXVYF61aoCba3GCTRGQ4EdGvCbv2HRXFPUrehy6/exec" placeholder="https://script.google.com/macros/s/XXXX/exec" class="flex-1 px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 font-mono text-[11px]" />
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-sync-api" onclick="syncFromGAS()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold transition flex items-center gap-1.5">
+            <span>儲存並同步</span>
+          </button>
+          <span id="sync-status" class="text-[11px] text-slate-400">自動匯入中...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5">
+
+    <!-- ==================== TAB 1: BESTIARY ==================== -->
+    <section id="tab-bestiary" class="space-y-4">
+      <!-- Filters -->
+      <div class="bg-slatepanel border border-slate-800 rounded-xl p-3.5 shadow-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+        <div class="lg:col-span-4 relative">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+          <input id="search-input" type="text" oninput="renderBestiaryList()" placeholder="搜尋中文名、日文原名、分類、棲息地、能力或弱點..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+        </div>
+        <div class="lg:col-span-2">
+          <select id="filter-category" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="all">分類：全部</option>
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <select id="filter-level" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="all">等級：全部</option>
+            <option value="1-2">Lv.1 - 2</option>
+            <option value="3-5">Lv.3 - 5</option>
+            <option value="6+">Lv.6+</option>
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <select id="filter-source" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="all">來源：全部</option>
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <select id="filter-core" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="all">核心：全部</option>
+            <option value="single">單核心／一般</option>
+            <option value="any_zero">任一核心歸 0</option>
+            <option value="all_zero">全部核心歸 0</option>
+            <option value="none">無核心</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Two-column layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left: List -->
+        <aside id="bestiary-list" class="lg:col-span-4 space-y-2.5 max-h-[74vh] overflow-y-auto pr-1"></aside>
+        <!-- Right: Detail -->
+        <div id="bestiary-detail" class="lg:col-span-8 bg-slatepanel border border-slate-800 rounded-xl shadow-xl overflow-hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: COMBAT TRACKER ==================== -->
+    <section id="tab-combat" class="hidden space-y-5">
+      <!-- Combat Toolbar -->
+      <div class="bg-slatepanel border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center bg-obsidian border border-slate-700 rounded-lg overflow-hidden">
+            <button onclick="changeRound(-1)" class="px-3 py-1.5 hover:bg-slate-800 text-slate-300 text-sm">◀</button>
+            <div class="px-3.5 py-1.5 text-sm font-bold text-amber-400 border-x border-slate-700">第 <span id="round-counter">1</span> 回合</div>
+            <button onclick="changeRound(1)" class="px-3 py-1.5 hover:bg-slate-800 text-slate-300 text-sm">▶</button>
+          </div>
+          <button onclick="sortCombatByInit()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs sm:text-sm font-medium">↕ 依先制排序</button>
+          <button onclick="resetCombat()" class="px-3 py-1.5 rounded-lg bg-crimson-900/60 hover:bg-crimson-600/80 border border-red-800/60 text-red-200 text-xs sm:text-sm font-medium">清空戰場</button>
+        </div>
+
+        <!-- Quick Dice Roller -->
+        <div class="flex flex-wrap items-center gap-2 bg-obsidian/80 border border-slate-700 rounded-lg px-3 py-1.5">
+          <span class="text-xs text-slate-400">擲骰器：</span>
+          <button onclick="rollDice(2)" class="px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold">2d6</button>
+          <button onclick="rollDice(1)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold">1d6</button>
+          <span id="dice-result" class="text-xs font-mono text-amber-200 ml-1">尚未擲骰</span>
+        </div>
+      </div>
+
+      <!-- Combat Units -->
+      <div id="combat-list" class="space-y-4"></div>
+
+      <!-- Settlement Panel -->
+      <div class="bg-slatepanel border border-amber-500/30 rounded-xl p-5 shadow-lg space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <h2 class="text-base font-bold text-amber-400">🏆 戰鬥結算（已擊倒魔物）</h2>
+        </div>
+        <div id="settlement-content" class="text-sm"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Confirm Modal -->
+  <div id="modal-confirm" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slatepanel border border-slate-700 rounded-xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-100">確認操作</h3>
+      <p id="confirm-msg" class="text-sm text-slate-300"></p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeConfirm()" class="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs hover:bg-slate-800">取消</button>
+        <button id="confirm-ok-btn" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== CONSTANTS & STORAGE KEYS ====================
+    const DEFAULT_GAS_API_URL = 'https://script.google.com/macros/s/AKfycbydWMSbDE08FITn0TThL-bQTGgBLEXVYF61aoCba3GCTRGQ4EdGvCbv2HRXFPUrehy6/exec';
+    const CACHE_KEY_SHEET = 'sw25_dex_sheet_cache';
+    const STORAGE_KEY_API_URL = 'sw25_gas_api_url';
+    const STORAGE_KEY_COMBAT = 'sw25_combat_units_v1';
+    const STORAGE_KEY_QUEUE = 'sw25_combat_queue';
+    const STATUS_TAGS = ['中毒', '幻覺', '倒地', '昏絕', '部位欠損'];
+
+    const bridgeChannel = typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel('sw25_dex_bridge')
+      : null;
+
+    // ==================== DEFAULT DEMO DATA (5 MONSTERS) ====================
+    const DEFAULT_MONSTERS = [
+      {
+        id: 'sw25-1-437-arrow-hood',
+        name_zh: '箭兜帽妖魔',
+        name_ja: 'アローフード',
+        category: '蠻族',
+        source: '『Ⅰ』437頁',
+        level: 1,
+        intelligence: '低下',
+        perception: '五感',
+        reaction: '敵對',
+        language: '汎用蠻族語、妖魔語',
+        habitat: '各地',
+        reputation: 6,
+        weakness_value: 11,
+        weakness_text: '魔法傷害＋2 點',
+        preemptive: 9,
+        movement: '10／—',
+        base_life_resist: 2,
+        base_mind_resist: 3,
+        part_count: 1,
+        parts_label: '單部位',
+        core_part: '單部位',
+        core_rule: 'single',
+        status: '已定稿',
+        description_zh: '兜帽妖魔是阿爾弗雷姆大陸常見的小型妖魔。容貌醜陋、膚色灰白，頭大、手腳細長且駝背行走。厭惡自身外貌而戴兜帽遮掩，憎恨美麗事物，尤其以殺害人類與精靈為樂。箭兜帽妖魔以弓武裝，偏好成群包圍獵物並齊射擊殺。',
+        parts: [{ part_name: '單部位', attack_name: '武器', is_core: true, hit: 3, damage: '2d+1', evasion: 0, defense: 1, hp: 10, mp: 10 }],
+        abilities: [
+          { part: '單部位', tag: '▶', name_ja: '弓', name_zh: '弓', meta: '', text_zh: '以「射程：2（20m）」進行弓射擊攻擊，命中力與打擊點同一般攻擊。' },
+          { part: '單部位', tag: '○', name_ja: 'ターゲッティング', name_zh: '精準射擊', meta: '', text_zh: '遠隔攻擊不會造成誤射。' },
+        ],
+        loot: [
+          { roll: '自動', item_zh: '粗糙武器', value_g: 10, rank: '黑白B' },
+          { roll: '2〜7', item_zh: '無', value_g: 0, rank: '' },
+          { roll: '8〜', item_zh: '髒汙兜帽', value_g: 20, rank: '白B' },
+        ],
+        shard_config: { count: 0, alloc_mode: 'manual', hp_alloc: {}, mp_alloc: {} },
+        spoiler: { knowledge_passed: false, weakness_revealed: false, shard_revealed: false },
+      },
+      {
+        id: 'sw25-1-438-dagger-hood',
+        name_zh: '短劍兜帽妖魔',
+        name_ja: 'ダガーフード',
+        category: '蠻族',
+        source: '『Ⅰ』438頁',
+        level: 1,
+        intelligence: '低下',
+        perception: '五感',
+        reaction: '敵對',
+        language: '汎用蠻族語、妖魔語',
+        habitat: '各地',
+        reputation: 6,
+        weakness_value: 11,
+        weakness_text: '魔法傷害＋2 點',
+        preemptive: 9,
+        movement: '10／—',
+        base_life_resist: 2,
+        base_mind_resist: 3,
+        part_count: 1,
+        parts_label: '單部位',
+        core_part: '單部位',
+        core_rule: 'single',
+        status: '已定稿',
+        description_zh: '裝備短劍、擅長近戰的兜帽妖魔。兜帽族目光短淺、無法理解戰局，常因狂熱於戰鬥而忽視周遭。成群行動並服從哥布林、波爾格等較強蠻族；不畏懼死亡，主要作為棄子使用。',
+        parts: [{ part_name: '單部位', attack_name: '武器', is_core: true, hit: 3, damage: '2d+2', evasion: 1, defense: 1, hp: 12, mp: 10 }],
+        abilities: [{ part: '單部位', tag: '—', name_ja: 'なし', name_zh: '無', meta: '', text_zh: '無特殊能力。' }],
+        loot: [
+          { roll: '自動', item_zh: '粗糙武器', value_g: 10, rank: '黑白B' },
+          { roll: '2〜7', item_zh: '無', value_g: 0, rank: '' },
+          { roll: '8〜', item_zh: '髒汙兜帽', value_g: 20, rank: '白B' },
+        ],
+        shard_config: { count: 0, alloc_mode: 'manual', hp_alloc: {}, mp_alloc: {} },
+        spoiler: { knowledge_passed: false, weakness_revealed: false, shard_revealed: false },
+      },
+      {
+        id: 'sw25-1-437-kobold',
+        name_zh: '狗頭人',
+        name_ja: 'コボルド',
+        category: '蠻族',
+        source: '『Ⅰ』437頁',
+        level: 1,
+        intelligence: '低下',
+        perception: '五感',
+        reaction: '中立',
+        language: '交易共通語、汎用蠻族語、妖魔語',
+        habitat: '森林、山、洞窟',
+        reputation: 6,
+        weakness_value: 11,
+        weakness_text: '魔法傷害＋2 點',
+        preemptive: 10,
+        movement: '12／—',
+        base_life_resist: 2,
+        base_mind_resist: 3,
+        part_count: 1,
+        parts_label: '單部位',
+        core_part: '單部位',
+        core_rule: 'single',
+        status: '已定稿',
+        description_zh: '蠻族中最弱小的魔物，身高約 1.2m、形似直立犬隻。常被其他蠻族當作奴隸或備用糧食，因此有人逃往人族城鎮。對誰都順從並忠於提供食物者；因手巧且擅長料理，偶爾也能在冒險者公會附設食堂見到其身影。',
+        parts: [{ part_name: '單部位', attack_name: '武器', is_core: true, hit: 2, damage: '2d+1', evasion: 1, defense: 1, hp: 13, mp: 10 }],
+        abilities: [{ part: '單部位', tag: '—', name_ja: 'なし', name_zh: '無', meta: '', text_zh: '無特殊能力。' }],
+        loot: [
+          { roll: '自動', item_zh: '粗糙武器', value_g: 10, rank: '黑白B' },
+          { roll: '2〜9', item_zh: '無', value_g: 0, rank: '' },
+          { roll: '10〜', item_zh: '銀幣袋（30G／—）×1d', value_g: 30, rank: '—' },
+        ],
+        shard_config: { count: 0, alloc_mode: 'manual', hp_alloc: {}, mp_alloc: {} },
+        spoiler: { knowledge_passed: false, weakness_revealed: false, shard_revealed: false },
+      },
+      {
+        id: 'sw25-1-438-gremlin',
+        name_zh: '小精靈',
+        name_ja: 'グレムリン',
+        category: '妖精',
+        source: '『Ⅰ』438頁',
+        level: 2,
+        intelligence: '常人水準',
+        perception: '五感（暗視）',
+        reaction: '敵對',
+        language: '交易共通語、汎用蠻族語、妖魔語、魔法文明語',
+        habitat: '高地、山岳',
+        reputation: 9,
+        weakness_value: 12,
+        weakness_text: '風屬性傷害＋3 點',
+        preemptive: 11,
+        movement: '16／32（飛行）',
+        base_life_resist: 2,
+        base_mind_resist: 5,
+        part_count: 1,
+        parts_label: '單部位',
+        core_part: '單部位',
+        core_rule: 'single',
+        status: '已定稿',
+        description_zh: '全身覆毛、貌似幼童，擁有小牙與蝙蝠般翅膀。狡猾愛惡作劇，會欺騙拐帶人族孩童或搶奪家畜；也喜歡破壞水車與風車，機械故障常被形容為「小精靈笑了」。有時也擔任波爾格等魔物的參謀。',
+        parts: [{ part_name: '單部位', attack_name: '牙', is_core: true, hit: 2, damage: '2d-2', evasion: 4, defense: 0, hp: 14, mp: 14 }],
+        abilities: [
+          { part: '單部位', tag: '▶', name_ja: '真語魔法2レベル／魔力4（11）', name_zh: '真語魔法 2 級／魔力 4（11）', meta: '', text_zh: '可使用真語魔法 2 級，魔力 4（11）。' },
+          { part: '單部位', tag: '○', name_ja: 'ターゲッティング', name_zh: '精準射擊', meta: '', text_zh: '「形狀：射擊」的魔法行使不會造成誤射。' },
+          { part: '單部位', tag: '○', name_ja: '飛行', name_zh: '飛行', meta: '', text_zh: '近接攻擊的命中力、迴避力判定獲得＋1 加值修正。' },
+        ],
+        loot: [
+          { roll: '自動', item_zh: '無', value_g: 0, rank: '' },
+          { roll: '2〜7', item_zh: '無', value_g: 0, rank: '' },
+          { roll: '8〜', item_zh: '奇妙項鍊', value_g: 160, rank: '白A' },
+        ],
+        shard_config: { count: 0, alloc_mode: 'manual', hp_alloc: {}, mp_alloc: {} },
+        spoiler: { knowledge_passed: false, weakness_revealed: false, shard_revealed: false },
+      },
+      {
+        id: 'sw25-3-427-movukira',
+        name_zh: '莫芙奇拉',
+        name_ja: 'モヴキラ',
+        category: '魔神',
+        source: '『Ⅲ』427頁',
+        level: 5,
+        intelligence: '動物水準',
+        perception: '五感（暗視）',
+        reaction: '敵對',
+        language: '無',
+        habitat: '遺跡、魔域',
+        reputation: 12,
+        weakness_value: 16,
+        weakness_text: '物理傷害＋2 點',
+        preemptive: 12,
+        movement: '18（多足）／—',
+        base_life_resist: 7,
+        base_mind_resist: 7,
+        part_count: 3,
+        parts_label: '頭部／胸部／腹部',
+        core_part: '頭部',
+        core_rule: 'single',
+        status: '已定稿',
+        description_zh: '腹部帶有複雜紫紋、外型如蜘蛛的魔界動物。蜘蛛顎部伸出無數觸手，觸碰會奪走生物生氣；尾部針刺帶有讓目標看見幻覺的毒素。',
+        parts: [
+          { part_name: '頭部', attack_name: '觸手', is_core: true, hit: 7, damage: '2d+3', evasion: 7, defense: 4, hp: 38, mp: 25 },
+          { part_name: '胸部', attack_name: '足', is_core: false, hit: 7, damage: '2d+5', evasion: 6, defense: 6, hp: 39, mp: 22 },
+          { part_name: '腹部', attack_name: '針', is_core: false, hit: 7, damage: '2d+7', evasion: 6, defense: 3, hp: 40, mp: 19 },
+        ],
+        abilities: [
+          { part: '頭部', tag: '○', name_ja: '生気を吸い取る', name_zh: '吸取生氣', meta: '必中', text_zh: '觸手攻擊命中時，除一般物理傷害外，對目標造成「3」點確定傷害，同時回復［部位：頭部］HP「3」點。' },
+          { part: '胸部', tag: '▶', name_ja: '多脚で締める', name_zh: '多足纏繞', meta: '8（15）／迴避力／消滅', text_zh: '以「射程：接觸」抓住並纏繞「對象：1 體」，造成「2d＋［部位：胸部］HP÷5（無條件進位）」點物理傷害。' },
+          { part: '腹部', tag: '○', name_ja: '幻覚の毒針', name_zh: '幻覺毒針', meta: '6（13）／生命抵抗力／消滅', text_zh: '針命中目標使其產生幻覺並喪失判斷力。接下來 10 秒（1 回合）內，無法將此魔物任一部位設為對象、納入對象，或使用即使機率性可能波及的武器攻擊、魔法行使、其他特殊能力；若目標有多部位則影響全部部位。此效果為毒屬性。' },
+        ],
+        loot: [
+          { roll: '自動', item_zh: '惡魔之血', value_g: 100, rank: '赤A' },
+          { roll: '2〜8', item_zh: '無', value_g: 0, rank: '' },
+          { roll: '9〜10', item_zh: '毒針', value_g: 100, rank: '赤A' },
+          { roll: '11〜', item_zh: '毒針與毒袋', value_g: 800, rank: '赤A' },
+        ],
+        shard_config: { count: 0, alloc_mode: 'manual', hp_alloc: { 頭部: 0, 胸部: 0, 腹部: 0 }, mp_alloc: { 頭部: 0, 胸部: 0, 腹部: 0 } },
+        spoiler: { knowledge_passed: false, weakness_revealed: false, shard_revealed: false },
+      },
+    ];
+
+    // ==================== STATE ====================
+    let state = {
+      activeTab: 'bestiary',
+      viewMode: 'gm',
+      monsters: [],
+      selectedMonsterId: null,
+      combat: { round: 1, units: [] },
+      lastSyncedAt: null,
+    };
+
+    // ==================== SHARD CALCULATIONS ====================
+    function getShardResistBonus(n) {
+      if (n <= 0) return 0;
+      if (n <= 5) return 1;
+      if (n <= 10) return 2;
+      if (n <= 15) return 3;
+      return 4;
+    }
+
+    function ensureMonsterStructure(m) {
+      if (!m.shard_config) m.shard_config = { count: 0, alloc_mode: 'manual', hp_alloc: {}, mp_alloc: {} };
+      if (!m.shard_config.hp_alloc) m.shard_config.hp_alloc = {};
+      if (!m.shard_config.mp_alloc) m.shard_config.mp_alloc = {};
+      (m.parts || []).forEach((p) => {
+        if (m.shard_config.hp_alloc[p.part_name] === undefined) m.shard_config.hp_alloc[p.part_name] = 0;
+        if (m.shard_config.mp_alloc[p.part_name] === undefined) m.shard_config.mp_alloc[p.part_name] = 0;
+      });
+      if (!m.spoiler) m.spoiler = { knowledge_passed: false, weakness_revealed: false, shard_revealed: false };
+    }
+
+    function computeMonster(m) {
+      ensureMonsterStructure(m);
+      const n = Math.max(0, Number(m.shard_config.count || 0));
+      const resistBonus = getShardResistBonus(n);
+      const hpPool = n * 5;
+      const mpPool = n * 1;
+      let hpSum = 0;
+      let mpSum = 0;
+
+      const parts = (m.parts || []).map((p) => {
+        const addHp = Number(m.shard_config.hp_alloc[p.part_name] || 0);
+        const addMp = Number(m.shard_config.mp_alloc[p.part_name] || 0);
+        hpSum += addHp;
+        mpSum += addMp;
+        return {
+          ...p,
+          addHp,
+          addMp,
+          hp_effective: Number(p.hp || 0) + addHp,
+          mp_effective: Number(p.mp || 0) + addMp,
+          hit_fixed: Number(p.hit || 0) + 7,
+          evasion_fixed: Number(p.evasion || 0) + 7,
+        };
+      });
+
+      const lifeResist = Number(m.base_life_resist || 0) + resistBonus;
+      const mindResist = Number(m.base_mind_resist || 0) + resistBonus;
+      const partCount = Number(m.part_count || parts.length || 1);
+
+      return {
+        n,
+        resistBonus,
+        hpPool,
+        mpPool,
+        hpSum,
+        mpSum,
+        hpValid: hpSum === hpPool,
+        mpValid: mpSum === mpPool,
+        lifeResist,
+        lifeResistFixed: lifeResist + 7,
+        mindResist,
+        mindResistFixed: mindResist + 7,
+        partCount,
+        parts,
+      };
+    }
+
+    // ==================== GAS API SYNC & CACHE ====================
+    function loadCache() {
+      const savedUrl = (localStorage.getItem(STORAGE_KEY_API_URL) || '').trim() || DEFAULT_GAS_API_URL;
+      localStorage.setItem(STORAGE_KEY_API_URL, savedUrl);
+      document.getElementById('gas-api-url').value = savedUrl;
+
+      const cached = localStorage.getItem(CACHE_KEY_SHEET);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed.data) && parsed.data.length > 0) {
+            state.monsters = parsed.data;
+            state.lastSyncedAt = parsed.updated_at || null;
+            updateSyncStatus(`已快取 ${parsed.data.length} 筆｜${formatTime(state.lastSyncedAt)}`);
+          } else if (Array.isArray(parsed) && parsed.length > 0) {
+            state.monsters = parsed;
+            updateSyncStatus(`已快取 ${parsed.length} 筆`);
+          }
+        } catch (e) {
+          console.warn('Cache parse error:', e);
+        }
+      }
+
+      if (state.monsters.length === 0) {
+        state.monsters = JSON.parse(JSON.stringify(DEFAULT_MONSTERS));
+        updateSyncStatus(`使用預設示範資料（${state.monsters.length} 筆）`);
+      }
+
+      const savedCombat = localStorage.getItem(STORAGE_KEY_COMBAT);
+      if (savedCombat) {
+        try { state.combat = JSON.parse(savedCombat); } catch (e) {}
+      }
+
+      state.selectedMonsterId = state.monsters[0]?.id || null;
+      populateCategoryFilter();
+      populateSourceFilter();
+      updateCombatBadge();
+    }
+
+    async function syncFromGAS(options = {}) {
+      const silent = Boolean(options.silent);
+      const urlInput = document.getElementById('gas-api-url');
+      const url = (urlInput.value || '').trim() || DEFAULT_GAS_API_URL;
+      urlInput.value = url;
+      localStorage.setItem(STORAGE_KEY_API_URL, url);
+
+      const btn = document.getElementById('btn-sync-api');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span>同步中...</span>';
+      updateSyncStatus(silent ? '自動匯入中...' : '正在連線試算表...');
+
+      try {
+        const res = await fetch(url, { redirect: 'follow' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = await res.json();
+        const data = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload) ? payload : null);
+        if (!data) throw new Error('回傳格式不含 data 陣列');
+
+        const cacheObj = {
+          updated_at: payload.updated_at || new Date().toISOString(),
+          count: payload.count || data.length,
+          data,
+        };
+        localStorage.setItem(CACHE_KEY_SHEET, JSON.stringify(cacheObj));
+        state.monsters = data;
+        state.lastSyncedAt = cacheObj.updated_at;
+        if (!state.monsters.some((m) => m.id === state.selectedMonsterId)) {
+          state.selectedMonsterId = state.monsters[0]?.id || null;
+        }
+        populateCategoryFilter();
+        populateSourceFilter();
+        renderBestiaryList();
+        renderBestiaryDetail();
+        updateSyncStatus(`已同步 ${cacheObj.count} 筆｜${formatTime(cacheObj.updated_at)}`);
+        if (!silent) showToast(`已從試算表同步 ${cacheObj.count} 筆魔物資料！`, 'success');
+      } catch (err) {
+        console.error(err);
+        updateSyncStatus(`同步失敗：${err.message}`);
+        if (!silent) showToast(`同步失敗：${err.message}（請確認部署權限為「所有人」）`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    function openSettingsPanel() {
+      const bar = document.getElementById('api-settings-bar');
+      bar.classList.toggle('hidden');
+    }
+
+    function updateSyncStatus(text) {
+      document.getElementById('sync-status').textContent = text;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '剛剛';
+      try {
+        return new Date(iso).toLocaleString('zh-TW', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+      } catch { return iso; }
+    }
+
+    function populateCategoryFilter() {
+      const sel = document.getElementById('filter-category');
+      const current = sel.value;
+      const preferredOrder = ['動物', '植物', '不死生物', '魔法生物', '魔動機', '幻獸', '人族', '蠻族', '妖精', '魔神'];
+      const present = [...new Set(state.monsters.map((m) => (m.category || '').trim()).filter(Boolean))];
+      const categories = [
+        ...preferredOrder.filter((c) => present.includes(c)),
+        ...present.filter((c) => !preferredOrder.includes(c)).sort((a, b) => a.localeCompare(b, 'zh-Hant')),
+      ];
+      sel.innerHTML = `<option value="all">分類：全部</option>` +
+        categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (categories.includes(current)) sel.value = current;
+    }
+
+    function populateSourceFilter() {
+      const sel = document.getElementById('filter-source');
+      const current = sel.value;
+      const sources = [...new Set(state.monsters.map((m) => m.source).filter(Boolean))];
+      sel.innerHTML = `<option value="all">來源：全部</option>` +
+        sources.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (sources.includes(current)) sel.value = current;
+    }
+
+    // ==================== NAVIGATION & VIEW MODE ====================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('tab-bestiary').classList.toggle('hidden', tab !== 'bestiary');
+      document.getElementById('tab-combat').classList.toggle('hidden', tab !== 'combat');
+      document.getElementById('tab-btn-bestiary').classList.toggle('tab-active', tab === 'bestiary');
+      document.getElementById('tab-btn-combat').classList.toggle('tab-active', tab === 'combat');
+      if (tab === 'bestiary') { renderBestiaryList(); renderBestiaryDetail(); }
+      else { renderCombat(); }
+    }
+
+    function toggleViewMode() {
+      state.viewMode = state.viewMode === 'gm' ? 'player' : 'gm';
+      const btn = document.getElementById('btn-view-mode');
+      const dot = document.getElementById('view-mode-dot');
+      const label = document.getElementById('view-mode-label');
+      if (state.viewMode === 'gm') {
+        btn.className = 'px-3 py-1.5 rounded-lg border text-xs font-medium transition flex items-center gap-1.5 bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        label.textContent = 'GM 視角';
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-lg border text-xs font-medium transition flex items-center gap-1.5 bg-indigo-500/20 border-indigo-400/50 text-indigo-200 hover:bg-indigo-500/30';
+        dot.className = 'w-2 h-2 rounded-full bg-indigo-400';
+        label.textContent = '玩家視角（防暴雷）';
+      }
+      renderBestiaryList();
+      renderBestiaryDetail();
+    }
+
+    // ==================== BESTIARY RENDERING ====================
+    function getFilteredMonsters() {
+      const q = (document.getElementById('search-input').value || '').trim().toLowerCase();
+      const cat = document.getElementById('filter-category').value;
+      const lv = document.getElementById('filter-level').value;
+      const src = document.getElementById('filter-source').value;
+      const core = document.getElementById('filter-core').value;
+
+      return state.monsters.filter((m) => {
+        if (cat !== 'all' && (m.category || '').trim() !== cat) return false;
+        if (lv === '1-2' && (m.level < 1 || m.level > 2)) return false;
+        if (lv === '3-5' && (m.level < 3 || m.level > 5)) return false;
+        if (lv === '6+' && m.level < 6) return false;
+        if (src !== 'all' && m.source !== src) return false;
+        if (core !== 'all' && (m.core_rule || 'single') !== core) return false;
+        if (q) {
+          const hay = [
+            m.name_zh, m.name_ja, m.category, m.habitat, m.weakness_text, m.source,
+            ...(m.abilities || []).map((a) => `${a.name_zh} ${a.name_ja} ${a.text_zh}`),
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderBestiaryList() {
+      const container = document.getElementById('bestiary-list');
+      const list = getFilteredMonsters();
+      if (list.length === 0) {
+        container.innerHTML = `<div class="bg-slatepanel border border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">找不到符合條件的魔物</div>`;
+        return;
+      }
+      container.innerHTML = list.map((m) => {
+        const active = m.id === state.selectedMonsterId;
+        const c = computeMonster(m);
+        const showShard = state.viewMode === 'gm' || m.spoiler.shard_revealed;
+        const categoryText = (m.category || '').trim() || '未分類';
+        return `
+          <div onclick="selectMonster('${m.id}')" class="cursor-pointer rounded-xl p-3.5 border transition ${active ? 'bg-cardbg border-amber-500/70 shadow-lg shadow-amber-950/30' : 'bg-slatepanel border-slate-800 hover:border-slate-600'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Lv.${m.level}</span>
+                  <span class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">${escapeHtml(categoryText)}</span>
+                  <h3 class="font-bold text-slate-100 text-sm">${escapeHtml(m.name_zh)}</h3>
+                </div>
+                <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(m.name_ja)} · ${escapeHtml(m.source || '')}</p>
+              </div>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 shrink-0">${c.partCount} 部位</span>
+            </div>
+            <div class="flex items-center justify-between mt-2 text-[11px] text-slate-400">
+              <span>棲息地：${escapeHtml(m.habitat || '—')}</span>
+              ${c.n > 0 && showShard ? `<span class="text-cyan-300 font-semibold">碎片 ×${c.n}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectMonster(id) {
+      state.selectedMonsterId = id;
+      renderBestiaryList();
+      renderBestiaryDetail();
+    }
+
+    function renderBestiaryDetail() {
+      const container = document.getElementById('bestiary-detail');
+      const m = state.monsters.find((x) => x.id === state.selectedMonsterId);
+      if (!m) {
+        container.innerHTML = `<div class="p-10 text-center text-slate-400 text-sm">請從左側選擇一隻魔物</div>`;
+        return;
+      }
+      const c = computeMonster(m);
+      const isGM = state.viewMode === 'gm';
+      const showStats = isGM || m.spoiler.knowledge_passed;
+      const showWeakness = isGM || m.spoiler.weakness_revealed;
+      const showShard = isGM || m.spoiler.shard_revealed;
+      const categoryText = (m.category || '').trim() || '未分類';
+
+      container.innerHTML = `
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-800 bg-gradient-to-r from-cardbg to-slatepanel flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 text-sm font-bold">Lv.${m.level}</span>
+              <span class="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300 text-xs font-semibold">分類：${escapeHtml(categoryText)}</span>
+              <h2 class="text-xl font-bold text-slate-100">${escapeHtml(m.name_zh)}</h2>
+              <span class="text-sm text-slate-400">${escapeHtml(m.name_ja)}</span>
+              ${c.n > 0 && showShard ? `<span class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-xs font-bold">〈劍之碎片〉×${c.n} (+${c.resistBonus})</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-400 mt-1">分類：${escapeHtml(categoryText)} ｜ 來源：${escapeHtml(m.source || '—')} ｜ 部位：${escapeHtml(m.parts_label || c.partCount + '部位')}（核心：${escapeHtml(m.core_part || '無')}）</p>
+          </div>
+          <span class="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-300 self-start sm:self-auto">${escapeHtml(m.status || '已定稿')}</span>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Spoiler Controls in Player Mode -->
+          ${!isGM ? `
+            <div class="bg-indigo-950/40 border border-indigo-500/30 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="text-indigo-200 font-medium">🔒 玩家防暴雷視角（可獨立揭露）：</span>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="toggleSpoiler('${m.id}','knowledge_passed')" class="px-2.5 py-1 rounded border transition ${m.spoiler.knowledge_passed ? 'bg-emerald-600/30 border-emerald-500 text-emerald-200' : 'bg-slate-800 border-slate-600 text-slate-300'}">${m.spoiler.knowledge_passed ? '✓ 魔物知識判定通過' : '魔物知識判定通過'}</button>
+                <button onclick="toggleSpoiler('${m.id}','weakness_revealed')" class="px-2.5 py-1 rounded border transition ${m.spoiler.weakness_revealed ? 'bg-amber-600/30 border-amber-500 text-amber-200' : 'bg-slate-800 border-slate-600 text-slate-300'}">${m.spoiler.weakness_revealed ? '✓ 已看破弱點' : '看破弱點'}</button>
+                <button onclick="toggleSpoiler('${m.id}','shard_revealed')" class="px-2.5 py-1 rounded border transition ${m.spoiler.shard_revealed ? 'bg-cyan-600/30 border-cyan-500 text-cyan-200' : 'bg-slate-800 border-slate-600 text-slate-300'}">${m.spoiler.shard_revealed ? '✓ 已揭示劍之碎片' : '揭示劍之碎片'}</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Metadata Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">分類</span><span class="text-sky-300 font-semibold">${escapeHtml(categoryText)}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">知能／知覺</span><span class="text-slate-200 font-medium">${escapeHtml(m.intelligence || '—')}／${escapeHtml(m.perception || '—')}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">反應／語言</span><span class="text-slate-200 font-medium">${escapeHtml(m.reaction || '—')}／${escapeHtml(m.language || '—')}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">棲息地</span><span class="text-slate-200 font-medium">${escapeHtml(m.habitat || '—')}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">先制值／移動</span><span class="text-slate-200 font-medium">${showStats ? `${m.preemptive}／${escapeHtml(m.movement || '—')}` : '？？？'}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">知名度／弱點值</span><span class="text-slate-200 font-medium">${showStats ? `${m.reputation}／${showWeakness ? m.weakness_value : '？'}` : '？？？'}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">弱點</span><span class="${showWeakness ? 'text-amber-300 font-bold' : 'text-slate-500'}">${showWeakness ? escapeHtml(m.weakness_text || '無') : '🔒 未看破弱點'}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">生命抵抗力</span><span class="text-slate-200 font-medium font-mono">${showStats ? `${c.lifeResist}（${c.lifeResistFixed}）` : '？？？'}</span></div>
+            <div class="bg-obsidian/70 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-400 block">精神抵抗力</span><span class="text-slate-200 font-medium font-mono">${showStats ? `${c.mindResist}（${c.mindResistFixed}）` : '？？？'}</span></div>
+          </div>
+
+          ${m.description_zh ? `<p class="text-xs sm:text-sm text-slate-300 bg-obsidian/40 border border-slate-800/80 rounded-lg p-3 leading-relaxed">${escapeHtml(m.description_zh)}</p>` : ''}
+
+          <!-- Parts Table -->
+          ${showStats ? `
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold text-slate-200">部位能力數值</h3>
+              <div class="overflow-x-auto border border-slate-800 rounded-lg">
+                <table class="w-full text-xs sm:text-sm text-left">
+                  <thead class="bg-obsidian text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th class="px-3 py-2">攻擊方法（部位）</th>
+                      <th class="px-3 py-2 text-center">命中力</th>
+                      <th class="px-3 py-2 text-center">打擊點</th>
+                      <th class="px-3 py-2 text-center">迴避力</th>
+                      <th class="px-3 py-2 text-center">防護點</th>
+                      <th class="px-3 py-2 text-center">HP</th>
+                      <th class="px-3 py-2 text-center">MP</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80">
+                    ${c.parts.map((p) => `
+                      <tr class="hover:bg-slate-800/40">
+                        <td class="px-3 py-2 font-medium text-slate-200">
+                          ${escapeHtml(p.attack_name)}（${escapeHtml(p.part_name)}）
+                          ${p.is_core ? '<span class="ml-1 px-1.5 py-0.5 text-[10px] rounded bg-red-500/20 text-red-300 border border-red-500/30">核心</span>' : ''}
+                        </td>
+                        <td class="px-3 py-2 text-center font-mono">${p.hit}（${p.hit_fixed}）</td>
+                        <td class="px-3 py-2 text-center font-mono text-amber-300">${escapeHtml(p.damage)}</td>
+                        <td class="px-3 py-2 text-center font-mono">${p.evasion}（${p.evasion_fixed}）</td>
+                        <td class="px-3 py-2 text-center font-mono">${p.defense}</td>
+                        <td class="px-3 py-2 text-center font-mono font-bold text-emerald-300">${p.hp_effective}${p.addHp > 0 && showShard ? `<span class="text-[10px] text-cyan-300 ml-1">(+${p.addHp})</span>` : ''}</td>
+                        <td class="px-3 py-2 text-center font-mono font-bold text-sky-300">${p.mp_effective}${p.addMp > 0 && showShard ? `<span class="text-[10px] text-cyan-300 ml-1">(+${p.addMp})</span>` : ''}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `<div class="bg-obsidian/60 border border-slate-800 rounded-lg p-6 text-center text-sm text-slate-500">🔒 尚未通過魔物知識判定，部位數值、特殊能力與戰利品已隱藏</div>`}
+
+          <!-- Sword Shards Calculator (GM Mode) -->
+          ${isGM ? `
+            <div class="bg-cyan-950/20 border border-cyan-500/30 rounded-xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-bold text-cyan-300">◆ 〈劍之碎片〉動態強化計算器</h3>
+                  <p class="text-[11px] text-slate-400">抵抗修正：+${c.resistBonus} ｜ HP 池：${c.hpPool}（n×5）｜ MP 池：${c.mpPool}（n×1）</p>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <input type="number" min="0" max="20" value="${c.n}" onchange="setShardCount('${m.id}', this.value)" class="w-16 px-2 py-1 rounded bg-obsidian border border-cyan-500/50 text-center text-sm font-bold text-cyan-200" />
+                  ${[
+                    { label: '0', v: 0 },
+                    { label: '1~5', v: 3 },
+                    { label: '6~10', v: 6 },
+                    { label: '11~15', v: 11 },
+                    { label: '16+', v: 16 },
+                  ].map((b) => `<button onclick="setShardCount('${m.id}', ${b.v})" class="px-2 py-1 rounded text-xs font-medium border ${c.n === b.v ? 'bg-cyan-600 border-cyan-400 text-white' : 'bg-obsidian border-slate-700 text-slate-300 hover:border-cyan-500/50'}">${b.label}</button>`).join('')}
+                </div>
+              </div>
+
+              ${c.n > 0 ? `
+                <div class="space-y-2 pt-2 border-t border-cyan-900/50">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-4">
+                      <span class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full ${c.hpValid ? 'bg-emerald-400' : 'bg-red-500 animate-pulse'}"></span>
+                        HP 分配：<b class="${c.hpValid ? 'text-emerald-300' : 'text-red-300'}">${c.hpSum} / ${c.hpPool}</b>
+                      </span>
+                      <span class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full ${c.mpValid ? 'bg-emerald-400' : 'bg-red-500 animate-pulse'}"></span>
+                        MP 分配：<b class="${c.mpValid ? 'text-emerald-300' : 'text-red-300'}">${c.mpSum} / ${c.mpPool}</b>
+                      </span>
+                    </div>
+                    <button onclick="autoDistributeShards('${m.id}')" class="px-2.5 py-1 rounded bg-cyan-700/50 hover:bg-cyan-600/60 border border-cyan-500/40 text-cyan-100 text-xs transition">平均分配（餘數優先核心）</button>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    ${c.parts.map((p) => `
+                      <div class="bg-obsidian/80 border border-slate-800 rounded-lg p-2.5 text-xs space-y-1.5">
+                        <div class="font-semibold text-slate-200">${escapeHtml(p.part_name)} ${p.is_core ? '<span class="text-red-400">(核心)</span>' : ''}</div>
+                        <div class="flex items-center gap-2">
+                          <label class="text-slate-400 w-7">+HP</label>
+                          <input type="number" min="0" value="${p.addHp}" onchange="setShardAlloc('${m.id}','hp','${p.part_name}',this.value)" class="w-full px-2 py-1 rounded bg-slatepanel border border-slate-700 text-emerald-300 font-mono" />
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <label class="text-slate-400 w-7">+MP</label>
+                          <input type="number" min="0" value="${p.addMp}" onchange="setShardAlloc('${m.id}','mp','${p.part_name}',this.value)" class="w-full px-2 py-1 rounded bg-slatepanel border border-slate-700 text-sky-300 font-mono" />
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <!-- Abilities & Loot -->
+          ${showStats ? `
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div class="md:col-span-7 space-y-2">
+                <h3 class="text-sm font-bold text-slate-200">特殊能力</h3>
+                <div class="space-y-2">
+                  ${(m.abilities || []).map((a) => `
+                    <div class="bg-obsidian/60 border border-slate-800 rounded-lg p-3 text-xs space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">${escapeHtml(a.part)}</span>
+                        <span class="font-bold text-amber-300">${escapeHtml(a.tag)} ${escapeHtml(a.name_zh)}</span>
+                        <span class="text-slate-400">${escapeHtml(a.meta || '')}</span>
+                      </div>
+                      <p class="text-slate-300 leading-relaxed">${escapeHtml(a.text_zh)}</p>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="md:col-span-5 space-y-2">
+                <h3 class="text-sm font-bold text-slate-200">戰利品</h3>
+                <div class="overflow-hidden border border-slate-800 rounded-lg text-xs">
+                  <table class="w-full">
+                    <tbody class="divide-y divide-slate-800/80">
+                      ${c.n > 0 && showShard ? `
+                        <tr class="bg-cyan-950/40">
+                          <td class="px-3 py-2 font-bold text-cyan-300 w-14">自動</td>
+                          <td class="px-3 py-2 text-cyan-200 font-semibold">〈劍之碎片〉×${c.n}（自動）</td>
+                        </tr>
+                      ` : ''}
+                      ${(m.loot || []).map((l) => `
+                        <tr class="bg-obsidian/50">
+                          <td class="px-3 py-2 font-mono text-slate-400 w-14">${escapeHtml(l.roll)}</td>
+                          <td class="px-3 py-2 text-slate-200">${escapeHtml(l.item_zh)}${l.value_g ? `（${l.value_g}G${l.rank ? `／${escapeHtml(l.rank)}` : ''}）` : ''}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Add to Combat Button -->
+          <div class="bg-cardbg border border-amber-500/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-slate-300">
+              將目前設定（含〈劍之碎片〉有效 HP/MP 與防暴雷狀態）推送至戰鬥追蹤器，並同步寫入 <code class="text-amber-300">sw25_combat_queue</code>。
+            </div>
+            <button onclick="sendToCombat('${m.id}')" class="px-4 py-2 rounded-lg bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold shadow-lg shadow-amber-900/30 transition shrink-0">
+              ⚔ 加入戰鬥工具
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleSpoiler(id, key) {
+      const m = state.monsters.find((x) => x.id === id);
+      if (!m) return;
+      ensureMonsterStructure(m);
+      m.spoiler[key] = !m.spoiler[key];
+      renderBestiaryList();
+      renderBestiaryDetail();
+    }
+
+    function setShardCount(id, val) {
+      const m = state.monsters.find((x) => x.id === id);
+      if (!m) return;
+      ensureMonsterStructure(m);
+      const n = Math.max(0, Math.min(20, parseInt(val, 10) || 0));
+      m.shard_config.count = n;
+      if (n === 0) {
+        m.parts.forEach((p) => {
+          m.shard_config.hp_alloc[p.part_name] = 0;
+          m.shard_config.mp_alloc[p.part_name] = 0;
+        });
+      }
+      renderBestiaryList();
+      renderBestiaryDetail();
+    }
+
+    function setShardAlloc(id, kind, partName, val) {
+      const m = state.monsters.find((x) => x.id === id);
+      if (!m) return;
+      ensureMonsterStructure(m);
+      const v = Math.max(0, parseInt(val, 10) || 0);
+      if (kind === 'hp') m.shard_config.hp_alloc[partName] = v;
+      else m.shard_config.mp_alloc[partName] = v;
+      renderBestiaryDetail();
+    }
+
+    function autoDistributeShards(id) {
+      const m = state.monsters.find((x) => x.id === id);
+      if (!m) return;
+      ensureMonsterStructure(m);
+      const n = m.shard_config.count;
+      const hpPool = n * 5;
+      const mpPool = n * 1;
+      const pCount = m.parts.length;
+      const baseHp = Math.floor(hpPool / pCount);
+      let remHp = hpPool % pCount;
+      const baseMp = Math.floor(mpPool / pCount);
+      let remMp = mpPool % pCount;
+
+      const ordered = [...m.parts].sort((a, b) => (b.is_core ? 1 : 0) - (a.is_core ? 1 : 0));
+      ordered.forEach((p) => {
+        m.shard_config.hp_alloc[p.part_name] = baseHp + (remHp > 0 ? 1 : 0);
+        if (remHp > 0) remHp--;
+        m.shard_config.mp_alloc[p.part_name] = baseMp + (remMp > 0 ? 1 : 0);
+        if (remMp > 0) remMp--;
+      });
+      renderBestiaryDetail();
+      showToast('已自動平均分配（餘數優先核心部位）', 'success');
+    }
+
+    // ==================== BRIDGE & COMBAT TRACKER ====================
+    function sendToCombat(id) {
+      const m = state.monsters.find((x) => x.id === id);
+      if (!m) return;
+      const c = computeMonster(m);
+      const sameCount = state.combat.units.filter((u) => u.sourceId === m.id).length;
+      const instance = {
+        uid: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        sourceId: m.id,
+        name: `${m.name_zh} #${sameCount + 1}`,
+        name_ja: m.name_ja,
+        category: (m.category || '').trim() || '未分類',
+        level: m.level,
+        preemptive: Number(m.preemptive || 0),
+        core_rule: m.core_rule || 'single',
+        lifeResist: c.lifeResist,
+        lifeResistFixed: c.lifeResistFixed,
+        mindResist: c.mindResist,
+        mindResistFixed: c.mindResistFixed,
+        weakness_text: m.weakness_text,
+        shardCount: c.n,
+        shardBonus: c.resistBonus,
+        spoiler: { ...m.spoiler },
+        expandedInfo: false,
+        defeated: false,
+        abilities: JSON.parse(JSON.stringify(m.abilities || [])),
+        loot: JSON.parse(JSON.stringify(m.loot || [])),
+        parts: c.parts.map((p) => ({
+          part_name: p.part_name,
+          attack_name: p.attack_name,
+          is_core: !!p.is_core,
+          hit: p.hit,
+          damage: p.damage,
+          evasion: p.evasion,
+          defense: p.defense,
+          hp: p.hp_effective,
+          maxHp: p.hp_effective,
+          mp: p.mp_effective,
+          maxMp: p.mp_effective,
+          statuses: [],
+        })),
+      };
+
+      // 1. Add to built-in combat tracker
+      state.combat.units.push(instance);
+      saveCombat();
+
+      // 2. Push to localStorage queue for external combat tools
+      try {
+        const queue = JSON.parse(localStorage.getItem(STORAGE_KEY_QUEUE) || '[]');
+        queue.push(instance);
+        localStorage.setItem(STORAGE_KEY_QUEUE, JSON.stringify(queue));
+      } catch (e) {}
+
+      // 3. BroadcastChannel event
+      if (bridgeChannel) {
+        bridgeChannel.postMessage({ type: 'ADD_MONSTER_INSTANCE', payload: instance });
+      }
+
+      showToast(`已將「${instance.name}」加入戰鬥工具並廣播！`, 'success');
+      switchTab('combat');
+    }
+
+    function saveCombat() {
+      localStorage.setItem(STORAGE_KEY_COMBAT, JSON.stringify(state.combat));
+      updateCombatBadge();
+    }
+
+    function updateCombatBadge() {
+      document.getElementById('combat-badge').textContent = state.combat.units.length;
+    }
+
+    function isUnitCoreDown(u) {
+      const cores = (u.parts || []).filter((p) => p.is_core);
+      if (u.core_rule === 'none' || cores.length === 0) return u.parts.every((p) => p.hp <= 0);
+      if (u.core_rule === 'all_zero') return cores.every((p) => p.hp <= 0);
+      return cores.some((p) => p.hp <= 0);
+    }
+
+    function renderCombat() {
+      document.getElementById('round-counter').textContent = state.combat.round;
+      const list = document.getElementById('combat-list');
+      if (state.combat.units.length === 0) {
+        list.innerHTML = `<div class="bg-slatepanel border border-slate-800 rounded-xl p-10 text-center space-y-2">
+          <p class="text-slate-300 font-medium">目前戰場上沒有任何魔物</p>
+          <p class="text-xs text-slate-500">請前往「魔物圖鑑」選擇魔物並點擊「加入戰鬥工具」。</p>
+        </div>`;
+      } else {
+        list.innerHTML = state.combat.units.map((u) => {
+          const coreDown = isUnitCoreDown(u);
+          const isDefeated = u.defeated || coreDown;
+          const categoryText = (u.category || '').trim() || '未分類';
+          return `
+            <div class="bg-slatepanel border rounded-xl overflow-hidden shadow-lg ${isDefeated ? 'border-red-600/70 bg-red-950/10' : 'border-slate-800'}">
+              <div class="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 ${isDefeated ? 'bg-red-950/30' : 'bg-cardbg'}">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">Lv.${u.level}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">${escapeHtml(categoryText)}</span>
+                  <h3 class="font-bold text-slate-100 text-sm sm:text-base">${escapeHtml(u.name)}</h3>
+                  <span class="text-xs text-slate-400">先制 ${u.preemptive}</span>
+                  <span class="text-xs font-mono text-slate-300">生命 ${u.lifeResist}(${u.lifeResistFixed}) / 精神 ${u.mindResist}(${u.mindResistFixed})</span>
+                  ${u.shardCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold">碎片×${u.shardCount}</span>` : ''}
+                  ${coreDown ? `<span class="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-bold animate-pulse">⚠ 核心部位 HP 歸零</span>` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button onclick="toggleCombatSpoiler('${u.uid}','weakness_revealed')" class="px-2 py-1 rounded text-[11px] border ${u.spoiler.weakness_revealed ? 'bg-amber-500/20 border-amber-500 text-amber-200' : 'bg-obsidian border-slate-700 text-slate-400'}">${u.spoiler.weakness_revealed ? `弱點：${escapeHtml(u.weakness_text)}` : '弱點隱藏'}</button>
+                  <button onclick="toggleCombatInfo('${u.uid}')" class="px-2 py-1 rounded text-[11px] bg-obsidian hover:bg-slate-800 border border-slate-700 text-slate-200">${u.expandedInfo ? '收合能力／戰利品' : '展開能力／戰利品'}</button>
+                  <button onclick="toggleDefeated('${u.uid}')" class="px-2 py-1 rounded text-[11px] border ${u.defeated ? 'bg-red-600 border-red-400 text-white' : 'bg-obsidian border-slate-700 text-slate-300'}">${u.defeated ? '已擊倒' : '標記擊倒'}</button>
+                  <button onclick="removeCombatUnit('${u.uid}')" class="px-2 py-1 rounded text-[11px] bg-obsidian hover:bg-red-950 border border-slate-700 text-slate-400 hover:text-red-300">移除</button>
+                </div>
+              </div>
+
+              <!-- Parts -->
+              <div class="p-3 sm:p-4 grid grid-cols-1 ${u.parts.length > 1 ? 'md:grid-cols-3' : ''} gap-3">
+                ${u.parts.map((p, idx) => {
+                  const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
+                  return `
+                    <div class="bg-obsidian/80 border rounded-lg p-3 space-y-2 ${p.hp <= 0 ? 'border-red-600/60 bg-red-950/15' : 'border-slate-800'}">
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-bold text-slate-200">${escapeHtml(p.attack_name)}（${escapeHtml(p.part_name)}）${p.is_core ? '<span class="text-red-400 ml-1">[核心]</span>' : ''}</span>
+                        <span class="font-mono text-slate-400">防${p.defense} · ${escapeHtml(p.damage)}</span>
+                      </div>
+                      <div class="space-y-1">
+                        <div class="flex justify-between text-xs font-mono">
+                          <span class="text-emerald-300 font-bold">HP ${p.hp}/${p.maxHp}</span>
+                          <span class="text-sky-300 font-bold">MP ${p.mp}/${p.maxMp}</span>
+                        </div>
+                        <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div class="h-full transition-all duration-300 ${pct > 50 ? 'bg-emerald-500' : pct > 20 ? 'bg-amber-500' : 'bg-red-500'}" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                      <div class="flex flex-wrap gap-1 items-center">
+                        ${[-5, -1, 1].map((d) => `<button onclick="adjustStat('${u.uid}',${idx},'hp',${d})" class="px-1.5 py-0.5 rounded text-[11px] font-mono border ${d < 0 ? 'bg-red-950/60 border-red-800/60 text-red-200' : 'bg-emerald-950/60 border-emerald-800/60 text-emerald-200'}">${d > 0 ? '+' + d : d}</button>`).join('')}
+                        <input id="custom-hp-${u.uid}-${idx}" type="number" placeholder="±HP" class="w-14 px-1 py-0.5 rounded bg-slatepanel border border-slate-700 text-[11px] text-center text-slate-200" onkeydown="if(event.key==='Enter') applyCustomStat('${u.uid}',${idx},'hp')" />
+                        <button onclick="applyCustomStat('${u.uid}',${idx},'hp')" class="px-1.5 py-0.5 rounded text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-100">套用</button>
+                      </div>
+                      <div class="flex flex-wrap gap-1 items-center">
+                        <span class="text-[10px] text-slate-400">MP:</span>
+                        ${[-5, -1, 1].map((d) => `<button onclick="adjustStat('${u.uid}',${idx},'mp',${d})" class="px-1.5 py-0.5 rounded text-[10px] font-mono border border-sky-800/60 bg-sky-950/50 text-sky-200">${d > 0 ? '+' + d : d}</button>`).join('')}
+                        <input id="custom-mp-${u.uid}-${idx}" type="number" placeholder="±" class="w-10 px-1 py-0.5 rounded bg-slatepanel border border-slate-700 text-[10px] text-center text-slate-200" onkeydown="if(event.key==='Enter') applyCustomStat('${u.uid}',${idx},'mp')" />
+                      </div>
+                      <div class="flex flex-wrap gap-1 pt-1 border-t border-slate-800/80">
+                        ${STATUS_TAGS.map((tag) => {
+                          const on = (p.statuses || []).includes(tag);
+                          return `<button onclick="toggleStatus('${u.uid}',${idx},'${tag}')" class="px-1.5 py-0.5 rounded text-[10px] border transition ${on ? 'bg-purple-600/40 border-purple-400 text-purple-100' : 'bg-slatepanel border-slate-800 text-slate-500 hover:text-slate-300'}">${tag}</button>`;
+                        }).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              ${u.expandedInfo ? `
+                <div class="px-4 pb-4 pt-2 border-t border-slate-800/80 bg-obsidian/40 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div class="space-y-1">
+                    <h4 class="font-bold text-amber-400">特殊能力</h4>
+                    ${(u.abilities || []).map((a) => `<div class="bg-slatepanel border border-slate-800 rounded p-2"><b>[${escapeHtml(a.part)}] ${escapeHtml(a.tag)} ${escapeHtml(a.name_zh)}</b> <span class="text-slate-400">${escapeHtml(a.meta || '')}</span><div class="text-slate-300 mt-0.5">${escapeHtml(a.text_zh)}</div></div>`).join('')}
+                  </div>
+                  <div class="space-y-1">
+                    <h4 class="font-bold text-cyan-300">戰利品</h4>
+                    <div class="bg-slatepanel border border-slate-800 rounded overflow-hidden">
+                      <table class="w-full"><tbody class="divide-y divide-slate-800">
+                        ${u.shardCount > 0 ? `<tr class="bg-cyan-950/40"><td class="px-2 py-1.5 font-bold text-cyan-300 w-14">自動</td><td class="px-2 py-1.5 text-cyan-200 font-semibold">〈劍之碎片〉×${u.shardCount}（自動）</td></tr>` : ''}
+                        ${(u.loot || []).map((l) => `<tr><td class="px-2 py-1.5 font-mono text-slate-400 w-14">${escapeHtml(l.roll)}</td><td class="px-2 py-1.5 text-slate-200">${escapeHtml(l.item_zh)}${l.value_g ? `（${l.value_g}G${l.rank ? `／${escapeHtml(l.rank)}` : ''}）` : ''}</td></tr>`).join('')}
+                      </tbody></table>
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+      renderSettlement();
+    }
+
+    function adjustStat(uid, idx, stat, delta) {
+      const u = state.combat.units.find((x) => x.uid === uid);
+      if (!u) return;
+      const p = u.parts[idx];
+      p[stat] = stat === 'mp' ? Math.max(0, p.mp + delta) : p.hp + delta;
+      saveCombat();
+      renderCombat();
+    }
+
+    function applyCustomStat(uid, idx, stat) {
+      const el = document.getElementById(`custom-${stat}-${uid}-${idx}`);
+      const val = parseInt(el.value, 10);
+      if (isNaN(val) || val === 0) return;
+      adjustStat(uid, idx, stat, val);
+      el.value = '';
+    }
+
+    function toggleStatus(uid, idx, tag) {
+      const u = state.combat.units.find((x) => x.uid === uid);
+      if (!u) return;
+      const p = u.parts[idx];
+      if (!p.statuses) p.statuses = [];
+      const i = p.statuses.indexOf(tag);
+      if (i >= 0) p.statuses.splice(i, 1);
+      else p.statuses.push(tag);
+      saveCombat();
+      renderCombat();
+    }
+
+    function toggleCombatSpoiler(uid, key) {
+      const u = state.combat.units.find((x) => x.uid === uid);
+      if (!u) return;
+      u.spoiler[key] = !u.spoiler[key];
+      saveCombat();
+      renderCombat();
+    }
+
+    function toggleCombatInfo(uid) {
+      const u = state.combat.units.find((x) => x.uid === uid);
+      if (!u) return;
+      u.expandedInfo = !u.expandedInfo;
+      saveCombat();
+      renderCombat();
+    }
+
+    function toggleDefeated(uid) {
+      const u = state.combat.units.find((x) => x.uid === uid);
+      if (!u) return;
+      u.defeated = !u.defeated;
+      saveCombat();
+      renderCombat();
+    }
+
+    function removeCombatUnit(uid) {
+      state.combat.units = state.combat.units.filter((x) => x.uid !== uid);
+      saveCombat();
+      renderCombat();
+    }
+
+    function changeRound(d) {
+      state.combat.round = Math.max(1, state.combat.round + d);
+      saveCombat();
+      renderCombat();
+    }
+
+    function sortCombatByInit() {
+      state.combat.units.sort((a, b) => (b.preemptive || 0) - (a.preemptive || 0));
+      saveCombat();
+      renderCombat();
+      showToast('已依先制值由高至低排序', 'info');
+    }
+
+    function resetCombat() {
+      showConfirm('清空戰場', '確定要移除所有參戰魔物並重置回合數嗎？', () => {
+        state.combat = { round: 1, units: [] };
+        saveCombat();
+        renderCombat();
+        showToast('戰場已清空', 'warn');
+      });
+    }
+
+    function rollDice(n) {
+      const rolls = [];
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(Math.random() * 6) + 1;
+        rolls.push(r);
+        sum += r;
+      }
+      document.getElementById('dice-result').textContent = `${n}d6 = [${rolls.join(', ')}] → ${sum}`;
+    }
+
+    function renderSettlement() {
+      const el = document.getElementById('settlement-content');
+      const defeated = state.combat.units.filter((u) => u.defeated || isUnitCoreDown(u));
+      if (defeated.length === 0) {
+        el.innerHTML = `<p class="text-slate-400 text-xs">目前尚無已擊倒的魔物。當核心部位 HP 歸零或手動標記擊倒時，會自動在此統計擊倒數量與〈劍之碎片〉。</p>`;
+        return;
+      }
+      let totalShards = 0;
+      defeated.forEach((m) => {
+        totalShards += Number(m.shardCount || 0);
+      });
+      el.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-obsidian border border-slate-800 rounded-lg p-3">
+            <span class="text-xs text-slate-400 block">已擊倒數量</span>
+            <span class="text-2xl font-bold text-slate-100">${defeated.length} 體</span>
+          </div>
+          <div class="bg-obsidian border border-slate-800 rounded-lg p-3">
+            <span class="text-xs text-slate-400 block">〈劍之碎片〉總數</span>
+            <span class="text-2xl font-bold text-cyan-300">${totalShards} 個</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== UTILS ====================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        info: 'bg-slate-800 border-slate-600 text-slate-100',
+        success: 'bg-emerald-900/90 border-emerald-500/60 text-emerald-100',
+        warn: 'bg-amber-900/90 border-amber-500/60 text-amber-100',
+        error: 'bg-red-900/90 border-red-500/60 text-red-100',
+      };
+      el.className = `pointer-events-auto px-4 py-2 rounded-lg border shadow-xl text-xs font-medium transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    let confirmCb = null;
+    function showConfirm(title, msg, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      confirmCb = onOk;
+      document.getElementById('modal-confirm').classList.remove('hidden');
+      document.getElementById('confirm-ok-btn').onclick = () => { if (confirmCb) confirmCb(); closeConfirm(); };
+    }
+    function closeConfirm() {
+      document.getElementById('modal-confirm').classList.add('hidden');
+      confirmCb = null;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==================== INIT ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadCache();
+      renderBestiaryList();
+      renderBestiaryDetail();
+      renderCombat();
+      syncFromGAS({ silent: true });
+    });
+  </script>
+</body>
+</html>
