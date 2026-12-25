@@ -116,15 +116,15 @@
       <div class="bg-slatepanel border border-slate-800 rounded-xl p-3.5 shadow-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
         <div class="lg:col-span-4 relative">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
-          <input id="search-input" type="text" oninput="renderBestiaryList()" placeholder="搜尋中文名、日文原名、分類、棲息地、能力或弱點..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+          <input id="search-input" type="text" oninput="onSearchInput()" placeholder="搜尋中文名、日文原名、分類、棲息地、能力或弱點..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500" />
         </div>
         <div class="lg:col-span-2">
-          <select id="filter-category" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+          <select id="filter-category" onchange="onFilterChange()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
             <option value="all">分類：全部</option>
           </select>
         </div>
         <div class="lg:col-span-2">
-          <select id="filter-level" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+          <select id="filter-level" onchange="onFilterChange()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
             <option value="all">等級：全部</option>
             <option value="1-2">Lv.1 - 2</option>
             <option value="3-5">Lv.3 - 5</option>
@@ -132,12 +132,12 @@
           </select>
         </div>
         <div class="lg:col-span-2">
-          <select id="filter-source" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+          <select id="filter-source" onchange="onFilterChange()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
             <option value="all">來源：全部</option>
           </select>
         </div>
         <div class="lg:col-span-2">
-          <select id="filter-core" onchange="renderBestiaryList()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+          <select id="filter-core" onchange="onFilterChange()" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
             <option value="all">核心：全部</option>
             <option value="single">單核心／一般</option>
             <option value="any_zero">任一核心歸 0</option>
@@ -208,11 +208,18 @@
   <script>
     // ==================== CONSTANTS & STORAGE KEYS ====================
     const DEFAULT_GAS_API_URL = 'https://script.google.com/macros/s/AKfycbydWMSbDE08FITn0TThL-bQTGgBLEXVYF61aoCba3GCTRGQ4EdGvCbv2HRXFPUrehy6/exec';
+    const INDEX_CACHE_KEY = 'sw25_dex_index_v1';
+    const DETAIL_CACHE_PREFIX = 'sw25_dex_detail_v1_';
     const CACHE_KEY_SHEET = 'sw25_dex_sheet_cache';
     const STORAGE_KEY_API_URL = 'sw25_gas_api_url';
     const STORAGE_KEY_COMBAT = 'sw25_combat_units_v1';
     const STORAGE_KEY_QUEUE = 'sw25_combat_queue';
     const STATUS_TAGS = ['中毒', '幻覺', '倒地', '昏絕', '部位欠損'];
+
+    const PAGE_SIZE = 50;
+    let listRenderLimit = PAGE_SIZE;
+    let searchDebounceTimer = null;
+    const detailMemoryCache = new Map();
 
     const bridgeChannel = typeof BroadcastChannel !== 'undefined'
       ? new BroadcastChannel('sw25_dex_bridge')
@@ -423,7 +430,17 @@
       lastSyncedAt: null,
     };
 
-    // ==================== SHARD CALCULATIONS ====================
+    // ==================== SEARCH INDEX & SHARD CALCULATIONS ====================
+    function buildSearchText(m) {
+      const abilityText = Array.isArray(m.abilities)
+        ? m.abilities.map((a) => `${a.name_zh || ''} ${a.name_ja || ''} ${a.text_zh || ''}`).join(' ')
+        : '';
+      return [
+        m.name_zh, m.name_ja, m.category, m.habitat,
+        m.weakness_text, m.source, m.search_text || '', abilityText,
+      ].join(' ').toLowerCase();
+    }
+
     function getShardResistBonus(n) {
       if (n <= 0) return 0;
       if (n <= 5) return 1;
@@ -490,31 +507,48 @@
       };
     }
 
-    // ==================== GAS API SYNC & CACHE ====================
+    // ==================== GAS API INDEX SYNC & ON-DEMAND DETAIL CACHE ====================
     function loadCache() {
       const savedUrl = (localStorage.getItem(STORAGE_KEY_API_URL) || '').trim() || DEFAULT_GAS_API_URL;
       localStorage.setItem(STORAGE_KEY_API_URL, savedUrl);
       document.getElementById('gas-api-url').value = savedUrl;
 
-      const cached = localStorage.getItem(CACHE_KEY_SHEET);
-      if (cached) {
+      // 優先讀取輕量索引快取，再退回舊版全量快取
+      const idxCached = localStorage.getItem(INDEX_CACHE_KEY);
+      if (idxCached) {
         try {
-          const parsed = JSON.parse(cached);
+          const parsed = JSON.parse(idxCached);
           if (Array.isArray(parsed.data) && parsed.data.length > 0) {
-            state.monsters = parsed.data;
+            state.monsters = parsed.data.map((m) => ({ ...m, _search: m._search || buildSearchText(m) }));
             state.lastSyncedAt = parsed.updated_at || null;
-            updateSyncStatus(`已快取 ${parsed.data.length} 筆｜${formatTime(state.lastSyncedAt)}`);
-          } else if (Array.isArray(parsed) && parsed.length > 0) {
-            state.monsters = parsed;
-            updateSyncStatus(`已快取 ${parsed.length} 筆`);
+            updateSyncStatus(`已快取索引 ${parsed.data.length} 筆｜${formatTime(state.lastSyncedAt)}`);
           }
         } catch (e) {
-          console.warn('Cache parse error:', e);
+          console.warn('Index cache parse error:', e);
+        }
+      } else {
+        const legacyCached = localStorage.getItem(CACHE_KEY_SHEET);
+        if (legacyCached) {
+          try {
+            const parsed = JSON.parse(legacyCached);
+            const rows = Array.isArray(parsed.data) ? parsed.data : (Array.isArray(parsed) ? parsed : []);
+            if (rows.length > 0) {
+              rows.forEach((m) => { if (Array.isArray(m.parts)) detailMemoryCache.set(m.id, m); });
+              state.monsters = rows.map((m) => ({ ...m, _search: buildSearchText(m) }));
+              state.lastSyncedAt = parsed.updated_at || null;
+              updateSyncStatus(`已快取 ${rows.length} 筆｜${formatTime(state.lastSyncedAt)}`);
+            }
+          } catch (e) {
+            console.warn('Legacy cache parse error:', e);
+          }
         }
       }
 
       if (state.monsters.length === 0) {
-        state.monsters = JSON.parse(JSON.stringify(DEFAULT_MONSTERS));
+        state.monsters = JSON.parse(JSON.stringify(DEFAULT_MONSTERS)).map((m) => {
+          detailMemoryCache.set(m.id, m);
+          return { ...m, _search: buildSearchText(m), _isStub: false };
+        });
         updateSyncStatus(`使用預設示範資料（${state.monsters.length} 筆）`);
       }
 
@@ -527,6 +561,127 @@
       populateCategoryFilter();
       populateSourceFilter();
       updateCombatBadge();
+    }
+
+    async function fetchIndexFromGAS(url, { silent = false } = {}) {
+      const targetUrl = (url || '').trim() || DEFAULT_GAS_API_URL;
+      const sep = targetUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${targetUrl}${sep}mode=index`, { redirect: 'follow' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const payload = await res.json();
+      const rows = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload) ? payload : null);
+      if (!rows) throw new Error('回傳格式不含 data 陣列');
+
+      // 若 GAS 尚未實作 mode=index，自動相容全量回傳並寫入詳情記憶體快取
+      const isFull = rows.some((r) => Array.isArray(r.parts) || Array.isArray(r.abilities));
+      if (isFull) {
+        rows.forEach((m) => detailMemoryCache.set(m.id, m));
+      }
+
+      const indexList = rows.map((m) => ({
+        ...m,
+        _search: buildSearchText(m),
+        _isStub: !isFull,
+      }));
+
+      try {
+        localStorage.setItem(INDEX_CACHE_KEY, JSON.stringify({
+          updated_at: payload.updated_at || new Date().toISOString(),
+          count: payload.count || indexList.length,
+          data: indexList.map((m) => (isFull ? {
+            id: m.id,
+            name_zh: m.name_zh,
+            name_ja: m.name_ja,
+            category: m.category,
+            source: m.source,
+            level: m.level,
+            habitat: m.habitat,
+            weakness_text: m.weakness_text,
+            part_count: m.part_count || (m.parts ? m.parts.length : 1),
+            core_rule: m.core_rule || 'single',
+            _search: m._search,
+            _isStub: true,
+          } : m)),
+        }));
+      } catch (e) {
+        console.warn('Index cache write skipped:', e);
+      }
+
+      state.monsters = indexList;
+      state.lastSyncedAt = payload.updated_at || new Date().toISOString();
+      if (!state.monsters.some((m) => m.id === state.selectedMonsterId)) {
+        state.selectedMonsterId = state.monsters[0]?.id || null;
+      }
+      populateCategoryFilter();
+      populateSourceFilter();
+      renderBestiaryList();
+      if (state.selectedMonsterId) {
+        await ensureMonsterDetail(state.selectedMonsterId);
+      }
+      renderBestiaryDetail();
+      updateSyncStatus(`已同步 ${indexList.length} 筆｜${formatTime(state.lastSyncedAt)}`);
+      if (!silent) showToast(`已同步 ${indexList.length} 筆魔物索引！`, 'success');
+    }
+
+    function mergeDetailIntoState(full) {
+      const idx = state.monsters.findIndex((m) => m.id === full.id);
+      if (idx >= 0) {
+        const prevSpoiler = state.monsters[idx].spoiler;
+        const prevShard = state.monsters[idx].shard_config;
+        state.monsters[idx] = {
+          ...state.monsters[idx],
+          ...full,
+          spoiler: prevSpoiler || full.spoiler,
+          shard_config: prevShard || full.shard_config,
+          _search: buildSearchText(full),
+          _isStub: false,
+        };
+      }
+    }
+
+    async function ensureMonsterDetail(id) {
+      if (!id) return null;
+      const existing = state.monsters.find((m) => m.id === id);
+      if (existing && !existing._isStub && Array.isArray(existing.parts)) {
+        detailMemoryCache.set(id, existing);
+        return existing;
+      }
+
+      const mem = detailMemoryCache.get(id);
+      if (mem && Array.isArray(mem.parts)) {
+        mergeDetailIntoState(mem);
+        return state.monsters.find((m) => m.id === id) || mem;
+      }
+
+      try {
+        const saved = localStorage.getItem(DETAIL_CACHE_PREFIX + id);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.parts)) {
+            detailMemoryCache.set(id, parsed);
+            mergeDetailIntoState(parsed);
+            return state.monsters.find((m) => m.id === id) || parsed;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const url = (localStorage.getItem(STORAGE_KEY_API_URL) || DEFAULT_GAS_API_URL).trim();
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}id=${encodeURIComponent(id)}`, { redirect: 'follow' });
+        if (!res.ok) return existing || null;
+        const payload = await res.json();
+        const full = payload && payload.data && !Array.isArray(payload.data) ? payload.data : payload;
+        if (full && full.id && Array.isArray(full.parts)) {
+          detailMemoryCache.set(full.id, full);
+          try { localStorage.setItem(DETAIL_CACHE_PREFIX + full.id, JSON.stringify(full)); } catch (_) {}
+          mergeDetailIntoState(full);
+          return state.monsters.find((m) => m.id === full.id) || full;
+        }
+      } catch (err) {
+        console.warn('Detail fetch failed:', err);
+      }
+      return existing || null;
     }
 
     async function syncFromGAS(options = {}) {
@@ -543,29 +698,7 @@
       updateSyncStatus(silent ? '自動匯入中...' : '正在連線試算表...');
 
       try {
-        const res = await fetch(url, { redirect: 'follow' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const payload = await res.json();
-        const data = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload) ? payload : null);
-        if (!data) throw new Error('回傳格式不含 data 陣列');
-
-        const cacheObj = {
-          updated_at: payload.updated_at || new Date().toISOString(),
-          count: payload.count || data.length,
-          data,
-        };
-        localStorage.setItem(CACHE_KEY_SHEET, JSON.stringify(cacheObj));
-        state.monsters = data;
-        state.lastSyncedAt = cacheObj.updated_at;
-        if (!state.monsters.some((m) => m.id === state.selectedMonsterId)) {
-          state.selectedMonsterId = state.monsters[0]?.id || null;
-        }
-        populateCategoryFilter();
-        populateSourceFilter();
-        renderBestiaryList();
-        renderBestiaryDetail();
-        updateSyncStatus(`已同步 ${cacheObj.count} 筆｜${formatTime(cacheObj.updated_at)}`);
-        if (!silent) showToast(`已從試算表同步 ${cacheObj.count} 筆魔物資料！`, 'success');
+        await fetchIndexFromGAS(url, { silent });
       } catch (err) {
         console.error(err);
         updateSyncStatus(`同步失敗：${err.message}`);
@@ -644,7 +777,25 @@
       renderBestiaryDetail();
     }
 
-    // ==================== BESTIARY RENDERING ====================
+    // ==================== BESTIARY RENDERING (WITH DEBOUNCE & PAGINATION) ====================
+    function onSearchInput() {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => {
+        listRenderLimit = PAGE_SIZE;
+        renderBestiaryList();
+      }, 150);
+    }
+
+    function onFilterChange() {
+      listRenderLimit = PAGE_SIZE;
+      renderBestiaryList();
+    }
+
+    function loadMoreBestiary() {
+      listRenderLimit += PAGE_SIZE;
+      renderBestiaryList();
+    }
+
     function getFilteredMonsters() {
       const q = (document.getElementById('search-input').value || '').trim().toLowerCase();
       const cat = document.getElementById('filter-category').value;
@@ -660,10 +811,7 @@
         if (src !== 'all' && m.source !== src) return false;
         if (core !== 'all' && (m.core_rule || 'single') !== core) return false;
         if (q) {
-          const hay = [
-            m.name_zh, m.name_ja, m.category, m.habitat, m.weakness_text, m.source,
-            ...(m.abilities || []).map((a) => `${a.name_zh} ${a.name_ja} ${a.text_zh}`),
-          ].join(' ').toLowerCase();
+          const hay = m._search || buildSearchText(m);
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -677,10 +825,14 @@
         container.innerHTML = `<div class="bg-slatepanel border border-slate-800 rounded-xl p-6 text-center text-sm text-slate-400">找不到符合條件的魔物</div>`;
         return;
       }
-      container.innerHTML = list.map((m) => {
+
+      const visible = list.slice(0, listRenderLimit);
+      const remaining = list.length - visible.length;
+
+      container.innerHTML = visible.map((m) => {
         const active = m.id === state.selectedMonsterId;
         const c = computeMonster(m);
-        const showShard = state.viewMode === 'gm' || m.spoiler.shard_revealed;
+        const showShard = state.viewMode === 'gm' || (m.spoiler && m.spoiler.shard_revealed);
         const categoryText = (m.category || '').trim() || '未分類';
         return `
           <div onclick="selectMonster('${m.id}')" class="cursor-pointer rounded-xl p-3.5 border transition ${active ? 'bg-cardbg border-amber-500/70 shadow-lg shadow-amber-950/30' : 'bg-slatepanel border-slate-800 hover:border-slate-600'}">
@@ -701,13 +853,21 @@
             </div>
           </div>
         `;
-      }).join('');
+      }).join('') + (remaining > 0 ? `
+        <button onclick="loadMoreBestiary()" class="w-full py-2.5 rounded-xl bg-slatepanel hover:bg-slate-800 border border-slate-700 text-xs font-medium text-amber-300 transition">
+          顯示更多（還有 ${remaining} 筆）
+        </button>
+      ` : '');
     }
 
-    function selectMonster(id) {
+    async function selectMonster(id) {
       state.selectedMonsterId = id;
       renderBestiaryList();
       renderBestiaryDetail();
+      await ensureMonsterDetail(id);
+      if (state.selectedMonsterId === id) {
+        renderBestiaryDetail();
+      }
     }
 
     function renderBestiaryDetail() {
@@ -717,6 +877,12 @@
         container.innerHTML = `<div class="p-10 text-center text-slate-400 text-sm">請從左側選擇一隻魔物</div>`;
         return;
       }
+
+      if (m._isStub && !Array.isArray(m.parts)) {
+        container.innerHTML = `<div class="p-10 text-center text-slate-400 text-sm animate-pulse">正在載入「${escapeHtml(m.name_zh)}」完整資料...</div>`;
+        return;
+      }
+
       const c = computeMonster(m);
       const isGM = state.viewMode === 'gm';
       const showStats = isGM || m.spoiler.knowledge_passed;
@@ -976,9 +1142,12 @@
     }
 
     // ==================== BRIDGE & COMBAT TRACKER ====================
-    function sendToCombat(id) {
-      const m = state.monsters.find((x) => x.id === id);
-      if (!m) return;
+    async function sendToCombat(id) {
+      const m = (await ensureMonsterDetail(id)) || state.monsters.find((x) => x.id === id);
+      if (!m || !Array.isArray(m.parts)) {
+        showToast('無法取得完整魔物資料，請稍後再試', 'error');
+        return;
+      }
       const c = computeMonster(m);
       const sameCount = state.combat.units.filter((u) => u.sourceId === m.id).length;
       const instance = {
