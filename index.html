@@ -158,36 +158,61 @@
 
     <!-- ==================== TAB 2: COMBAT TRACKER ==================== -->
     <section id="tab-combat" class="hidden space-y-5">
-      <!-- Combat Toolbar -->
-      <div class="bg-slatepanel border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="flex items-center bg-obsidian border border-slate-700 rounded-lg overflow-hidden">
-            <button onclick="changeRound(-1)" class="px-3 py-1.5 hover:bg-slate-800 text-slate-300 text-sm">◀</button>
-            <div class="px-3.5 py-1.5 text-sm font-bold text-amber-400 border-x border-slate-700">第 <span id="round-counter">1</span> 回合</div>
-            <button onclick="changeRound(1)" class="px-3 py-1.5 hover:bg-slate-800 text-slate-300 text-sm">▶</button>
-          </div>
-          <button onclick="sortCombatByInit()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs sm:text-sm font-medium">↕ 依先制排序</button>
-          <button onclick="resetCombat()" class="px-3 py-1.5 rounded-lg bg-crimson-900/60 hover:bg-crimson-600/80 border border-red-800/60 text-red-200 text-xs sm:text-sm font-medium">清空戰場</button>
+      <!-- Embedded Full Combat Simulator (combat_2.html) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slatepanel border border-slate-800 rounded-xl px-4 py-2.5">
+        <div class="text-xs text-slate-300">
+          完整戰術棋盤、區域拖曳與房間同步已整合 <code class="text-amber-300">combat_2.html</code>
         </div>
-
-        <!-- Quick Dice Roller -->
-        <div class="flex flex-wrap items-center gap-2 bg-obsidian/80 border border-slate-700 rounded-lg px-3 py-1.5">
-          <span class="text-xs text-slate-400">擲骰器：</span>
-          <button onclick="rollDice(2)" class="px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold">2d6</button>
-          <button onclick="rollDice(1)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold">1d6</button>
-          <span id="dice-result" class="text-xs font-mono text-amber-200 ml-1">尚未擲骰</span>
+        <div class="flex items-center gap-2">
+          <button onclick="toggleLegacyCombatPanel()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200">
+            簡易清單／結算
+          </button>
+          <button onclick="reloadCombatFrame()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200">
+            重新載入棋盤
+          </button>
+          <a href="./combat_2.html" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">
+            獨立視窗開啟
+          </a>
         </div>
       </div>
 
-      <!-- Combat Units -->
-      <div id="combat-list" class="space-y-4"></div>
+      <div class="bg-slatepanel border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+        <iframe id="combat-iframe" data-src="./combat_2.html" class="w-full h-[82vh] min-h-[640px] border-0 bg-slate-950" loading="lazy"></iframe>
+      </div>
 
-      <!-- Settlement Panel -->
-      <div class="bg-slatepanel border border-amber-500/30 rounded-xl p-5 shadow-lg space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-          <h2 class="text-base font-bold text-amber-400">🏆 戰鬥結算（已擊倒魔物）</h2>
+      <!-- Optional Legacy Combat List & Settlement (Collapsed by default) -->
+      <div id="legacy-combat-panel" class="hidden space-y-5 pt-2 border-t border-slate-800">
+        <!-- Combat Toolbar -->
+        <div class="bg-slatepanel border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center bg-obsidian border border-slate-700 rounded-lg overflow-hidden">
+              <button onclick="changeRound(-1)" class="px-3 py-1.5 hover:bg-slate-800 text-slate-300 text-sm">◀</button>
+              <div class="px-3.5 py-1.5 text-sm font-bold text-amber-400 border-x border-slate-700">第 <span id="round-counter">1</span> 回合</div>
+              <button onclick="changeRound(1)" class="px-3 py-1.5 hover:bg-slate-800 text-slate-300 text-sm">▶</button>
+            </div>
+            <button onclick="sortCombatByInit()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs sm:text-sm font-medium">↕ 依先制排序</button>
+            <button onclick="resetCombat()" class="px-3 py-1.5 rounded-lg bg-crimson-900/60 hover:bg-crimson-600/80 border border-red-800/60 text-red-200 text-xs sm:text-sm font-medium">清空戰場</button>
+          </div>
+
+          <!-- Quick Dice Roller -->
+          <div class="flex flex-wrap items-center gap-2 bg-obsidian/80 border border-slate-700 rounded-lg px-3 py-1.5">
+            <span class="text-xs text-slate-400">擲骰器：</span>
+            <button onclick="rollDice(2)" class="px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold">2d6</button>
+            <button onclick="rollDice(1)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold">1d6</button>
+            <span id="dice-result" class="text-xs font-mono text-amber-200 ml-1">尚未擲骰</span>
+          </div>
         </div>
-        <div id="settlement-content" class="text-sm"></div>
+
+        <!-- Combat Units -->
+        <div id="combat-list" class="space-y-4"></div>
+
+        <!-- Settlement Panel -->
+        <div class="bg-slatepanel border border-amber-500/30 rounded-xl p-5 shadow-lg space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <h2 class="text-base font-bold text-amber-400">🏆 戰鬥結算（已擊倒魔物）</h2>
+          </div>
+          <div id="settlement-content" class="text-sm"></div>
+        </div>
       </div>
     </section>
 
@@ -430,6 +455,30 @@
       lastSyncedAt: null,
     };
 
+    // ==================== IFRAME HELPERS ====================
+    function ensureCombatFrameLoaded() {
+      const frame = document.getElementById('combat-iframe');
+      if (!frame) return;
+      if (!frame.getAttribute('src')) {
+        frame.setAttribute('src', frame.dataset.src || './combat_2.html');
+      }
+    }
+
+    function reloadCombatFrame() {
+      const frame = document.getElementById('combat-iframe');
+      if (!frame) return;
+      frame.setAttribute('src', frame.dataset.src || './combat_2.html');
+    }
+
+    function toggleLegacyCombatPanel() {
+      const panel = document.getElementById('legacy-combat-panel');
+      if (!panel) return;
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        renderCombat();
+      }
+    }
+
     // ==================== SEARCH INDEX & SHARD CALCULATIONS ====================
     function buildSearchText(m) {
       const abilityText = Array.isArray(m.abilities)
@@ -513,7 +562,6 @@
       localStorage.setItem(STORAGE_KEY_API_URL, savedUrl);
       document.getElementById('gas-api-url').value = savedUrl;
 
-      // 優先讀取輕量索引快取，再退回舊版全量快取
       const idxCached = localStorage.getItem(INDEX_CACHE_KEY);
       if (idxCached) {
         try {
@@ -572,7 +620,6 @@
       const rows = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload) ? payload : null);
       if (!rows) throw new Error('回傳格式不含 data 陣列');
 
-      // 若 GAS 尚未實作 mode=index，自動相容全量回傳並寫入詳情記憶體快取
       const isFull = rows.some((r) => Array.isArray(r.parts) || Array.isArray(r.abilities));
       if (isFull) {
         rows.forEach((m) => detailMemoryCache.set(m.id, m));
@@ -755,8 +802,16 @@
       document.getElementById('tab-combat').classList.toggle('hidden', tab !== 'combat');
       document.getElementById('tab-btn-bestiary').classList.toggle('tab-active', tab === 'bestiary');
       document.getElementById('tab-btn-combat').classList.toggle('tab-active', tab === 'combat');
-      if (tab === 'bestiary') { renderBestiaryList(); renderBestiaryDetail(); }
-      else { renderCombat(); }
+      if (tab === 'bestiary') {
+        renderBestiaryList();
+        renderBestiaryDetail();
+      } else {
+        ensureCombatFrameLoaded();
+        const legacyPanel = document.getElementById('legacy-combat-panel');
+        if (legacyPanel && !legacyPanel.classList.contains('hidden')) {
+          renderCombat();
+        }
+      }
     }
 
     function toggleViewMode() {
@@ -777,7 +832,7 @@
       renderBestiaryDetail();
     }
 
-    // ==================== BESTIARY RENDERING (WITH DEBOUNCE & PAGINATION) ====================
+    // ==================== BESTIARY RENDERING ====================
     function onSearchInput() {
       clearTimeout(searchDebounceTimer);
       searchDebounceTimer = setTimeout(() => {
@@ -907,7 +962,6 @@
         </div>
 
         <div class="p-5 space-y-5">
-          <!-- Spoiler Controls in Player Mode -->
           ${!isGM ? `
             <div class="bg-indigo-950/40 border border-indigo-500/30 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="text-indigo-200 font-medium">🔒 玩家防暴雷視角（可獨立揭露）：</span>
@@ -1187,18 +1241,15 @@
         })),
       };
 
-      // 1. Add to built-in combat tracker
       state.combat.units.push(instance);
       saveCombat();
 
-      // 2. Push to localStorage queue for external combat tools
       try {
         const queue = JSON.parse(localStorage.getItem(STORAGE_KEY_QUEUE) || '[]');
         queue.push(instance);
         localStorage.setItem(STORAGE_KEY_QUEUE, JSON.stringify(queue));
       } catch (e) {}
 
-      // 3. BroadcastChannel event
       if (bridgeChannel) {
         bridgeChannel.postMessage({ type: 'ADD_MONSTER_INSTANCE', payload: instance });
       }
@@ -1482,7 +1533,6 @@
       loadCache();
       renderBestiaryList();
       renderBestiaryDetail();
-      renderCombat();
       syncFromGAS({ silent: true });
     });
   </script>
