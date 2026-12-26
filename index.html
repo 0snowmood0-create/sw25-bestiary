@@ -158,10 +158,10 @@
 
     <!-- ==================== TAB 2: COMBAT TRACKER ==================== -->
     <section id="tab-combat" class="hidden space-y-5">
-      <!-- Embedded Full Combat Simulator (combat_2.html) -->
+      <!-- Embedded Full Combat Simulator (combat.html) -->
       <div class="flex flex-wrap items-center justify-between gap-2 bg-slatepanel border border-slate-800 rounded-xl px-4 py-2.5">
         <div class="text-xs text-slate-300">
-          完整戰術棋盤、區域拖曳與房間同步已整合 <code class="text-amber-300">combat_2.html</code>
+          完整戰術棋盤、區域拖曳與房間同步已整合 <code class="text-amber-300">combat.html</code>
         </div>
         <div class="flex items-center gap-2">
           <button onclick="toggleLegacyCombatPanel()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200">
@@ -170,14 +170,14 @@
           <button onclick="reloadCombatFrame()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200">
             重新載入棋盤
           </button>
-          <a href="./combat_2.html" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">
+          <a href="./combat.html" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">
             獨立視窗開啟
           </a>
         </div>
       </div>
 
       <div class="bg-slatepanel border border-slate-800 rounded-xl overflow-hidden shadow-xl">
-        <iframe id="combat-iframe" data-src="./combat_2.html" class="w-full h-[82vh] min-h-[640px] border-0 bg-slate-950" loading="lazy"></iframe>
+        <iframe id="combat-iframe" data-src="./combat.html" class="w-full h-[82vh] min-h-[640px] border-0 bg-slate-950"></iframe>
       </div>
 
       <!-- Optional Legacy Combat List & Settlement (Collapsed by default) -->
@@ -459,15 +459,16 @@
     function ensureCombatFrameLoaded() {
       const frame = document.getElementById('combat-iframe');
       if (!frame) return;
-      if (!frame.getAttribute('src')) {
-        frame.setAttribute('src', frame.dataset.src || './combat_2.html');
+      const target = frame.dataset.src || './combat.html';
+      if (frame.getAttribute('src') !== target) {
+        frame.setAttribute('src', target);
       }
     }
 
     function reloadCombatFrame() {
       const frame = document.getElementById('combat-iframe');
       if (!frame) return;
-      frame.setAttribute('src', frame.dataset.src || './combat_2.html');
+      frame.setAttribute('src', frame.dataset.src || './combat.html');
     }
 
     function toggleLegacyCombatPanel() {
